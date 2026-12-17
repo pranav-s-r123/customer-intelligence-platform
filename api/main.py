@@ -60,6 +60,11 @@ def get_advice(risk, segment_name):
 def build_overview():
     with engine.connect() as conn:
         df = pd.read_sql(text(BASE_QUERY), conn)
+        rfm = pd.read_sql(text("""
+            SELECT r.customer_id, r.recency, r.frequency, r.monetary, s.segment
+            FROM customer_rfm r
+            JOIN customer_segments s ON s.customer_id = r.customer_id
+        """), conn)
 
     df["churn_probability"] = churn_model.predict_proba(df[FEATURES])[:, 1]
     df["predicted_clv"] = np.clip(np.expm1(clv_model.predict(df[FEATURES])), 0, None)
@@ -77,16 +82,20 @@ def build_overview():
     }
     risk_counts = {r: int((df["churn_risk"] == r).sum()) for r in ["high", "medium", "low"]}
 
+    rfm = rfm[rfm["customer_id"].isin(df["customer_id"])].copy()
+    rfm["segment_name"] = rfm["segment"].map(SEGMENT_NAMES).fillna("Unknown")
+    churn_by_segment = df.groupby("segment_name")["churn_probability"].mean()
+
     segments = (
-        df.groupby("segment_name")
+        rfm.groupby("segment_name")
         .agg(
             customers=("customer_id", "count"),
             avg_recency=("recency", "mean"),
             avg_frequency=("frequency", "mean"),
             avg_spend=("monetary", "mean"),
-            avg_churn_probability=("churn_probability", "mean"),
         )
         .round(2)
+        .join(churn_by_segment.round(2).rename("avg_churn_probability"))
         .reset_index()
         .rename(columns={"segment_name": "segment"})
         .to_dict("records")
