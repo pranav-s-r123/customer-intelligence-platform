@@ -152,7 +152,7 @@ with tab1:
                     "advice": "Recommended action",
                 },
             )
-
+                 
 # ---------------- Tab 2: customer lookup ----------------
 with tab2:
     col_in, _ = st.columns([1, 3])
@@ -198,3 +198,20 @@ with tab2:
                         "Value": [f"{v:,.2f}" for v in d["features"].values()],
                     })
                     st.dataframe(details, hide_index=True)
+    if st.button("Generate recommendation"):
+        adv, adv_err = api_get(f"/advice/{int(customer_id)}")
+
+        if adv_err:
+            st.warning(adv_err)
+        else:
+            st.subheader("Retention recommendation (RAG)")
+            st.write(adv["explanation"])
+
+            for action in adv["actions"]:
+                st.markdown(f"- {action}")
+
+            if adv["sources"]:
+                st.caption(
+                    "Retrieved from playbook sections: "
+                    + ", ".join(adv["sources"])
+                )       

@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 import joblib
@@ -5,6 +6,7 @@ import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import create_engine, text
+from src.rag import explain
 
 # ---------- Setup ----------
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -150,3 +152,11 @@ def get_customer(customer_id: int):
         "advice": get_advice(risk, segment_name),
         "features": {k: round(float(df.loc[0, k]), 2) for k in FEATURES},
     }
+@app.get("/advice/{customer_id}")
+def advice(customer_id: int):
+    profile = get_customer(customer_id)
+    result = explain(profile)
+    if not result["actions"]:
+        result["actions"] = [profile["advice"]]
+    return {**profile, "explanation": result["why"],
+            "actions": result["actions"], "sources": result["sources"]}
