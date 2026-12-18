@@ -1,10 +1,12 @@
+import os
+
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import requests
 import streamlit as st
 
-API_URL = "http://127.0.0.1:8000"
+API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 
 RISK_COLORS = {"high": "#D64545", "medium": "#E8A33D", "low": "#2E9E6B"}
 SEGMENT_COLORS = {
@@ -49,6 +51,7 @@ with st.sidebar:
     )
     st.caption("Segments: K-Means on RFM (recency, frequency, monetary value).")
     st.caption("Churn and value: XGBoost models.")
+    st.caption("Recommendations: retrieval from a retention playbook (RAG).")
     st.caption("Built with Python, PostgreSQL, FastAPI and Streamlit.")
 
 
@@ -56,7 +59,7 @@ def api_get(path):
     try:
         r = requests.get(f"{API_URL}{path}", timeout=60)
     except requests.exceptions.ConnectionError:
-        return None, "Cannot reach the API. Start it with: uvicorn api.main:app --reload"
+        return None, f"Cannot reach the API at {API_URL}. Check that it is running."
     if r.status_code == 404:
         return None, "Customer not found. Try another ID."
     if r.status_code != 200:
@@ -79,7 +82,7 @@ with tab1:
         ov = load_overview()
     except Exception:
         ov = None
-        st.error("Cannot load the overview. Check that the API is running: uvicorn api.main:app --reload")
+        st.error(f"Cannot load the overview from {API_URL}. Check that the API is running.")
 
     if ov:
         k = ov["kpis"]
@@ -152,13 +155,20 @@ with tab1:
                     "advice": "Recommended action",
                 },
             )
-                 
+
 # ---------------- Tab 2: customer lookup ----------------
 with tab2:
     col_in, _ = st.columns([1, 3])
     customer_id = col_in.number_input("Customer ID", min_value=1, step=1, value=12346)
 
-    if st.button("Get prediction", type="primary"):
+    # The buttons only switch a flag on. The results stay on screen while you use the other button.
+    b1, b2, _ = st.columns([1, 1.3, 4])
+    if b1.button("Get prediction", type="primary"):
+        st.session_state["show_prediction"] = True
+    if b2.button("Generate recommendation"):
+        st.session_state["show_recommendation"] = True
+
+    if st.session_state.get("show_prediction"):
         d, err = api_get(f"/customers/{int(customer_id)}")
         if err:
             st.warning(err)
@@ -198,20 +208,16 @@ with tab2:
                         "Value": [f"{v:,.2f}" for v in d["features"].values()],
                     })
                     st.dataframe(details, hide_index=True)
-    if st.button("Generate recommendation"):
-        adv, adv_err = api_get(f"/advice/{int(customer_id)}")
 
+    if st.session_state.get("show_recommendation"):
+        adv, adv_err = api_get(f"/advice/{int(customer_id)}")
         if adv_err:
             st.warning(adv_err)
         else:
-            st.subheader("Retention recommendation (RAG)")
-            st.write(adv["explanation"])
-
-            for action in adv["actions"]:
-                st.markdown(f"- {action}")
-
-            if adv["sources"]:
-                st.caption(
-                    "Retrieved from playbook sections: "
-                    + ", ".join(adv["sources"])
-                )       
+            with st.container(border=True):
+                st.subheader("Retention recommendation (RAG)")
+                st.write(adv["explanation"])
+                for action in adv["actions"]:
+                    st.markdown(f"- {action}")
+                if adv["sources"]:
+                    st.caption("Retrieved from playbook sections: " + ", ".join(adv["sources"]))

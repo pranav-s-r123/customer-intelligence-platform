@@ -7,6 +7,7 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import create_engine, text
 from src.rag import explain
+from src.workflow import run as run_workflow
 
 # ---------- Setup ----------
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -159,4 +160,10 @@ def advice(customer_id: int):
     if not result["actions"]:
         result["actions"] = [profile["advice"]]
     return {**profile, "explanation": result["why"],
+            "actions": result["actions"], "sources": result["sources"]}
+@app.get("/advice/{customer_id}")
+def advice(customer_id: int):
+    profile = get_customer(customer_id)
+    result = run_workflow(profile)
+    return {**profile, "explanation": result["explanation"],
             "actions": result["actions"], "sources": result["sources"]}
