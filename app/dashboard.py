@@ -157,19 +157,16 @@ with tab1:
             )
 
 # ---------------- Tab 2: customer lookup ----------------
+
 with tab2:
     col_in, _ = st.columns([1, 3])
     customer_id = col_in.number_input("Customer ID", min_value=1, step=1, value=12346)
 
-    # The buttons only switch a flag on. The results stay on screen while you use the other button.
-    b1, b2, _ = st.columns([1, 1.3, 4])
-    if b1.button("Get prediction", type="primary"):
+    if st.button("Get prediction", type="primary"):
         st.session_state["show_prediction"] = True
-    if b2.button("Generate recommendation"):
-        st.session_state["show_recommendation"] = True
 
     if st.session_state.get("show_prediction"):
-        d, err = api_get(f"/customers/{int(customer_id)}")
+        d, err = api_get(f"/advice/{int(customer_id)}")
         if err:
             st.warning(err)
         else:
@@ -201,23 +198,14 @@ with tab2:
             with a_col:
                 with st.container(border=True):
                     st.subheader("Recommended action")
-                    st.info(d["advice"])
+                    st.write(d["explanation"])
+                    for action in d["actions"]:
+                        st.markdown(f"- {action}")
+                    if d["sources"]:
+                        st.caption("Retrieved from playbook sections: " + ", ".join(d["sources"]))
                     st.subheader("Customer details")
                     details = pd.DataFrame({
                         "Measure": [FEATURE_LABELS[k] for k in d["features"]],
                         "Value": [f"{v:,.2f}" for v in d["features"].values()],
                     })
                     st.dataframe(details, hide_index=True)
-
-    if st.session_state.get("show_recommendation"):
-        adv, adv_err = api_get(f"/advice/{int(customer_id)}")
-        if adv_err:
-            st.warning(adv_err)
-        else:
-            with st.container(border=True):
-                st.subheader("Retention recommendation (RAG)")
-                st.write(adv["explanation"])
-                for action in adv["actions"]:
-                    st.markdown(f"- {action}")
-                if adv["sources"]:
-                    st.caption("Retrieved from playbook sections: " + ", ".join(adv["sources"]))
