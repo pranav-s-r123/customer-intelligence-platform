@@ -4,6 +4,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+import os
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import create_engine, text
 from src.rag import explain
@@ -11,7 +12,8 @@ from src.workflow import run as run_workflow
 
 # ---------- Setup ----------
 BASE_DIR = Path(__file__).resolve().parent.parent
-engine = create_engine("postgresql+psycopg://pranavsr@localhost:5432/customer_db")
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+psycopg://pranavsr@localhost:5432/customer_db")
+engine = create_engine(DATABASE_URL)
 
 churn_model = joblib.load(BASE_DIR / "models" / "churn_model.pkl")
 clv_model = joblib.load(BASE_DIR / "models" / "clv_model.pkl")
